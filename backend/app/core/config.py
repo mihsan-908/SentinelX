@@ -26,10 +26,37 @@ class Settings(BaseSettings):
     RISK_THRESHOLD_MEDIUM: int = 50
     RISK_THRESHOLD_HIGH: int = 75
 
+    @field_validator("DEBUG", "ENABLE_AI_INTENT_ANALYSIS", mode="before")
+    @classmethod
+    def parse_safe_bool(cls, v) -> bool:
+        if isinstance(v, bool):
+            return v
+        s = str(v).strip().strip("\"'").lower()
+        if s in ("true", "1", "yes", "on"):
+            return True
+        if s in ("false", "0", "no", "off"):
+            return False
+        return True
+
+    @field_validator("PORT", "RISK_THRESHOLD_LOW", "RISK_THRESHOLD_MEDIUM", "RISK_THRESHOLD_HIGH", mode="before")
+    @classmethod
+    def parse_safe_int(cls, v, info) -> int:
+        defaults = {"PORT": 8000, "RISK_THRESHOLD_LOW": 25, "RISK_THRESHOLD_MEDIUM": 50, "RISK_THRESHOLD_HIGH": 75}
+        try:
+            return int(str(v).strip().strip("\"'"))
+        except (ValueError, TypeError):
+            return defaults.get(info.field_name, 0)
+
+    @field_validator("GEMINI_API_KEY", mode="before")
+    @classmethod
+    def sanitize_gemini_key(cls, v: str) -> str:
+        s = str(v or "").strip()
+        return "" if s.lower() == "[redacted]" else s
+
     @field_validator("DATABASE_URL", mode="before")
     @classmethod
     def normalize_database_url(cls, v: str) -> str:
-        if not v or not str(v).strip():
+        if not v or not str(v).strip() or str(v).strip().lower() == "[redacted]":
             return "sqlite:///./sentinelx.db"
         v = str(v).strip()
         if v.startswith("postgres://"):
